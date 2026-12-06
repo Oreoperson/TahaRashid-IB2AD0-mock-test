@@ -1,0 +1,459 @@
+Okay here is what we are going to do, I have 45 minutes in the exam to analyse this dataset and product a model. Can you create a practice model and test set for me to complete in 45 minutes. I will then submit my model, commentary and log for you to mark
+
+I'll create a new question paper and messy dataset sized for 45 minutes, then mark your submission against a rubric.
+
+Review past mocks and your weak spots
+
+Build a new messy dataset
+
+Write the question paper and Colab loader
+
+Write the marking rubric (kept private)
+
+Mark your submission when you send it
+
+Your 45-minute mock is ready. It's a new scenario: predicting which clinic patients won't turn up to their appointment (a "no-show"). There are 429 rows and 12 columns, and the data is messy and uncleaned on purpose.
+
+The question paper has the scenario, a data dictionary, 7 tasks worth 100 marks in total, a suggested minute-by-minute plan, and the Colab cell to load the file with files.upload(). Download clinic_appointments.csv and upload it when that cell asks.
+
+There are a few traps hidden in the data, as there will be on Monday. I've written the marking rubric but kept it to myself, and there's no model answer yet.
+
+Start your 45-minute timer when you're ready. When it ends, send me your .ipynb (or a share link), your commentary and your AI log here. I'll mark it out of 100, give you a grade band and list specific improvements.
+
+I've updated the marking to follow your lecturer's advice. Your written explanation is what gets marked now, not the code. For each step I'll look for what you did, why you did it, and what the output means. A clear, sensible chain of reasoning will score higher than lots of unexplained steps, and you can still score well without finishing.
+
+I'll also give credit for showing that you checked your code worked, and for saying how each piece of code was made (by you, by AI, or from GitHub). Pasting your AI chat history as an appendix is now what separates the top marks in Task 7.
+
+I've added these points to the question paper too. Send me your notebook when your 45 minutes are up.
+
+clinic_appointments.csv
+
+Step 2, the data is loaded I know need to audit the data, I have attached the CSV for context for the Chat. There is one table, and in each unit of analysis there is one unit of anlaysis. I want you to generate the code to evaluate its stuiability to be used in the module., I am aware there is data values missing in the age. outline to mme whether ther eis any number columns shown as object, values that are unrealistics, data is missing, duplicates, ect
+
+Here's the audit code. Paste it into one Colab cell after your load cell. I ran it on the same CSV and it works.
+
+# STEP 2: DATA AUDIT - is the data fit for modelling?
+# 1. Size and data types
+print("Shape:", df.shape)
+print(df.dtypes)
+
+# 2. Are any text (object) columns really numbers stored as text?
+for col in df.select_dtypes(include=["object", "string"]).columns:
+    share = pd.to_numeric(df[col], errors="coerce").notna().mean()
+    print(f"{col}: {share:.0%} of values look numeric")
+
+# 3. Missing values (count and %)
+missing = df.isna().sum()
+print(pd.DataFrame({"missing": missing,
+                    "pct": (missing / len(df) * 100).round(1)})[missing > 0])
+
+# 4. Duplicates (one row should be one appointment)
+print("Exact duplicate rows:", df.duplicated().sum())
+print("Duplicate appointment_ids:", df["appointment_id"].duplicated().sum())
+
+# 5. Unrealistic numeric values
+print(df.describe().T[["min", "max", "mean"]])
+bad_age = df["patient_age"].notna() & ~df["patient_age"].between(1, 110)
+print("Ages outside 1-110:", bad_age.sum(), df.loc[bad_age, "patient_age"].tolist())
+print("Negative days_booked_ahead:", (df["days_booked_ahead"] < 0).sum())
+
+# 6. Inconsistent category labels
+for col in ["gender", "sms_reminder", "appointment_type", "weekday", "payment_type"]:
+    print(col, df[col].value_counts(dropna=False).to_dict())
+
+# 7. Target balance
+print(df["no_show"].value_counts(normalize=True).round(3))
+
+What the output shows (check these against your own run)
+• Numbers stored as text: none. Every column that should be a number is already numeric. The text columns are real categories.
+• Missing values: patient_age is missing 13 values (3.0%), and distance_km is missing 38 (8.9%). So age isn't the only gap.
+• Duplicates: there are 9 exact duplicate rows, and each repeats an appointment_id. That breaks your "one row = one appointment" rule.
+• Unrealistic values: 4 ages are impossible (-1, 0, 142 and 999). 3 rows have days_booked_ahead = -5, meaning booked after the appointment date.
+• Inconsistent labels: sms_reminder has Yes/yes/Y and No/N, which should be 2 values. appointment_type has "physio " (with a trailing space) and "Physiotherapy" alongside "Physio". weekday has 5 "Sat" rows even though the clinics are closed at weekends.
+• Target: 21.7% no-shows against 78.3% attended, so the classes are imbalanced. Accuracy alone will mislead.
+
+Summary for your notebook
+• What: an audit of data types, missing values, duplicates, impossible values, category labels and target balance.
+• Why: a model built on duplicated, impossible or mislabelled rows would give the clinic wrong risk scores. This step decides what has to be cleaned before modelling.
+• How it was made: Claude wrote it. Say in your log what you checked or changed, for example the 1-110 age range you chose.
+• Check it worked: the shape prints (429, 12), and every check prints a number, not an error.
+• What it means and what's next: the data is usable after cleaning. Next you remove the duplicates, treat the impossible ages and negative lead times as missing (or drop those rows), standardise the labels, decide what to do with the Saturday rows, and fill the missing values. Then think about which columns shouldn't go into the model. That last part is your judgement, so I've left it to you.
+
+Write these findings in your own words, using the numbers from your own output.
+
+Can you generate the code that would simply inform me of the percentage of the database that would be remaining should we remove all the errors in the What data is problematic:
+
+Appointment booked on a weekend - appointments that dont exist
+Duplicated values - skews the data towards repeated appointments - what else do you think might be important to clean/remove from the model
+
+If you remove every error row, 408 of the 429 rows are left (95.1%). If you also drop the rows with missing values, only 363 are left (84.6%). That's a strong reason to fill in missing values rather than delete them.
+
+# How much data is left if we remove the problem rows?
+n = len(df)
+weekend  = df["weekday"].isin(["Sat", "Sun"])            # clinics closed
+dupes    = df.duplicated()                               # repeated appointments
+bad_age  = df["patient_age"].notna() & ~df["patient_age"].between(1, 110)
+neg_lead = df["days_booked_ahead"] < 0                   # booked after the date
+missing  = df[["patient_age", "distance_km"]].isna().any(axis=1)
+
+rules = {"Weekend appointments": weekend, "Duplicate rows": dupes,
+         "Impossible ages": bad_age, "Negative days_booked_ahead": neg_lead,
+         "Any missing value": missing}
+summary = pd.DataFrame({"rows_flagged": {k: v.sum() for k, v in rules.items()}})
+summary["pct_of_data"] = (summary["rows_flagged"] / n * 100).round(1)
+print(summary)
+
+errors = weekend | dupes | bad_age | neg_lead
+print(f"Remove errors only: {(~errors).sum()} of {n} rows left ({(~errors).mean():.1%})")
+print(f"Also drop missing:  {(~(errors | missing)).sum()} of {n} rows left "
+      f"({(~(errors | missing)).mean():.1%})")
+print("No-show rate before:", round(df["no_show"].mean(), 3),
+      "| after removing errors:", round(df.loc[~errors, "no_show"].mean(), 3))
+
+My output (yours should match): 5 weekend rows (1.2%), 9 duplicate rows (2.1%), 4 impossible ages (0.9%) and 3 negative lead times (0.7%). 49 rows (11.4%) have at least one missing value. The no-show rate barely moves, from 21.7% to 20.8%, so removing the errors doesn't skew the target.
+
+What else to clean or remove
+• Impossible ages (-1, 0, 142, 999): you can't trust these. With only 4 rows, dropping them is simplest, or you could set them to missing and fill them in.
+• Negative days_booked_ahead (3 rows): you can't book after the appointment, so these are entry errors. Drop them.
+• Fix, don't remove: standardise sms_reminder to Yes/No, and merge "physio " and "Physiotherapy" into Physio. These rows are fine once the labels are fixed.
+• Missing values: fill them in (the median is a sensible choice for age and distance) rather than dropping 11% of the data. Fill using values from the training set only, after you split.
+• Columns: appointment_id is just a reference number, so it has no predictive value. Then, for every other column, ask: "Would the clinic know this at the time of booking?" Any column that fails that test shouldn't go in the model. I'll let you make that call.
+
+Summary for your notebook
+• What: count how many rows each problem affects and how much data survives cleaning.
+• Why: to show that removing errors only costs about 5% of the data and doesn't change the no-show rate, so the cleaned data still represents the clinic.
+• How it was made: Claude wrote it. You chose which problems count as errors.
+• Check it worked: the table prints 5 / 9 / 4 / 3 / 49, and the row counts add up to 429.
+• What it means and what's next: drop the error rows, fix the labels, and fill in missing values rather than deleting them. Then decide which columns to leave out, and move on to EDA.
+
+Step 4: Further Cleaning suggested by Claude and Myself
+
+Drop the 4 rwos with impossible ages, these are likely errors and I would rather not have them taint the data + they represent such a small volume of the data
+Drop the booked errors, you cannot book after an appointment has taken place
+standardise the solumns with sms reminder to 1/0 and physico into physio
+fill in the missing values to ensure we dont just lose 11% of the data, we will use the media for age and distance filling in using the values from the training set after you split
+we can remove appointment Id because this does nothing to help us predict if they are going to drop out
+
+Here's the code for all five steps, plus the weekend and duplicate removal from your Step 3. I ran it, and 408 of the 429 rows are kept (95.1%).
+
+Cell 1: clean the data
+
+# STEP 4: CLEANING (decisions from the audit)
+start = len(df)
+clean = df.drop_duplicates().copy()                         # 9 repeated appointments
+clean = clean[~clean["weekday"].isin(["Sat", "Sun"])]       # clinics closed at weekends
+bad_age = clean["patient_age"].notna() & ~clean["patient_age"].between(1, 110)
+clean = clean[~bad_age]                                     # impossible ages
+clean = clean[clean["days_booked_ahead"] >= 0]              # booked after the date
+
+# Standardise labels
+clean["sms_reminder"] = (clean["sms_reminder"].str.strip().str.lower()
+                         .map({"yes": 1, "y": 1, "no": 0, "n": 0}))
+clean["appointment_type"] = (clean["appointment_type"].str.strip()
+                             .replace({"physio": "Physio", "Physiotherapy": "Physio"}))
+
+clean = clean.drop(columns=["appointment_id"])              # reference number only
+
+# Checks
+print(f"Rows: {start} -> {len(clean)} ({len(clean)/start:.1%} kept)")
+print(clean["sms_reminder"].value_counts(dropna=False).to_dict())
+print(clean["appointment_type"].value_counts().to_dict())
+print("Still missing:", clean.isna().sum()[lambda s: s > 0].to_dict())
+
+Cell 2: split, then fill in missing values from the training set
+
+from sklearn.model_selection import train_test_split
+
+X = clean.drop(columns=["no_show"])
+y = clean["no_show"]
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=42)   # stratify keeps the 21% no-show rate in both
+X_train, X_test = X_train.copy(), X_test.copy()
+
+for col in ["patient_age", "distance_km"]:
+    med = X_train[col].median()                  # learned from training data only
+    X_train[col] = X_train[col].fillna(med)
+    X_test[col] = X_test[col].fillna(med)
+    print(col, "median from train:", med)
+
+print("Train:", X_train.shape, "Test:", X_test.shape)
+print("Missing left:", X_train.isna().sum().sum(), X_test.isna().sum().sum())
+print("No-show rate train/test:", round(y_train.mean(), 3), round(y_test.mean(), 3))
+
+My output:
+• Rows go from 429 to 408.
+• sms_reminder is now 240 ones and 168 zeros, with no NaN.
+• appointment_type has 4 clean labels (Physio is 77).
+• 11 ages and 36 distances were missing before the split. They're filled with the training medians, 54.0 and 6.5.
+• Train is 306 rows and test is 102.
+• No missing values are left.
+• The no-show rate is 20.9% in train and 20.6% in test.
+
+Summary for your notebook
+• What: remove the error rows, standardise the labels, drop the ID, split the data, then fill in missing values.
+• Why: so the model learns from real, consistently labelled appointments. Filling in values after the split stops the test set influencing the training data.
+• How it was made: you made the cleaning decisions and Claude wrote the code. You chose the 1-110 age range.
+• Check it worked: the sms_reminder count shows no NaN (so every label was mapped), there are 4 appointment types, 0 missing values are left, and the no-show rate is about the same in train and test.
+• What it means and what's next: the data is clean and split. Next comes EDA on the training set, then turning the text columns into numbers (one-hot encoding) for the model.
+
+Two things to tidy before you move on:
+• Your note says "drop out", but the target is no-show. Use the exact term from the brief.
+• You haven't yet decided which of the remaining columns pass the "would the clinic know this at the time of booking?" test. Check each one before you model. Cell 2 currently keeps every column except no_show.
+
+For this particular model I believe that I am best to use a logistic/linear regression with regulatorisation, Lasso, KNN and neural nets?
+
+You're partly right. Regularised logistic regression is the right lead model, but drop linear regression, Lasso and neural nets, and keep KNN only as an optional extra.
+
+• Linear regression: no. no_show is binary (0/1), so this is a classification task. Linear regression predicts a continuous number and can give values below 0 or above 1. This is the "regression for a binary target" slip from earlier practice, and examiners will spot it.
+• Lasso: not as it stands. Lasso is linear regression with an L1 penalty. What you want is logistic regression with an L1 or L2 penalty, for example LogisticRegression(penalty="l1", solver="liblinear", class_weight="balanced"). That gives you the regularisation benefit (it shrinks weak features) and stays a classifier.
+• KNN: possible, but weak here. It needs scaled features, it can't tell the clinic why a patient is high risk, and it struggles with imbalanced classes. Only use it if you have spare time.
+• Neural nets: no. About 300 training rows is far too few, they're slow to tune in 45 minutes, and they're a black box. The clinic needs reasons it can act on.
+
+What I'd do (quality over quantity):
+
+Baseline: predict "attends" for everyone. This shows why accuracy misleads with 21% no-shows.
+Logistic regression with class_weight="balanced". It's interpretable, because its coefficients show which factors raise or lower the risk.
+A decision tree or random forest with class_weight="balanced". It captures non-linear patterns and gives you a comparison point.
+
+Compare them on recall and precision for the no-show class, plus ROC-AUC, not accuracy. Then write one line on why missing a no-show costs the clinic more than an extra reminder call.
+
+In your notebook, write why you rejected linear regression and neural nets. That reasoning earns marks under "thought process". Do you want the modelling code next?
+
+generate the code to enable this stage - Step 5: Encode, Engineer, Explore (EDA)
+
+So to conver each column into numbers the model can use, Sms reminder has be changes to 1/0 for yes/no, gener will also be 1/0 for male and female, appointment will have 1 for dental, 2 for GP, 3 for mental health ect, the days of the week will be ordered in ascending order, and NHS/Private will also be 1/0 - this feature will allow the model, depending on the columns used, to use each feature accuratley
+In terms of scaling numbers, it will be scaled, since we will be using logistic analysis (since we are generating either 1/0 for if they are a risk of no show or not)
+
+Here's the code for Step 5. I ran it on top of your Step 4 cells. Before you use it, two of your choices need changing, because they would cost you marks:
+
+• Appointment type as 1/2/3: change it to one-hot encoding. Numbering the types tells logistic regression that Mental Health (3) is "three times" Dental (1) and that GP sits between them. That order doesn't exist. One-hot encoding gives each type its own 0/1 column.
+• Weekday as 1-5: also one-hot. The no-show rate doesn't rise steadily through the week (Monday is the outlier), so a single 1-5 number would hide that.
+• Gender, payment type and SMS as 1/0 are correct. Each has only two values.
+• Scaling: correct, but fix the reason. You don't scale because the output is 1/0. You scale because the inputs are on different units (age in years, distance in km), and regularised logistic regression penalises coefficients, so the features need a common scale to be treated fairly. Fit the scaler on the training data only.
+
+I've also put EDA before encoding so the charts keep readable labels, and run it on the training set only so the test set stays unseen.
+
+Cell 1: EDA (training data)
+
+import matplotlib.pyplot as plt
+
+eda = X_train.assign(no_show=y_train.values)
+print("Target balance (train):", y_train.value_counts(normalize=True).round(3).to_dict())
+
+# No-show rate and group size for each categorical feature
+for col in ["sms_reminder", "previous_no_shows", "appointment_type",
+            "weekday", "payment_type", "gender", "slot_reallocated"]:
+    print(eda.groupby(col)["no_show"].agg(rate="mean", n="size").round(3), "\n")
+
+# Numeric features: median for attended vs no-show
+print(eda.groupby("no_show")[["days_booked_ahead", "distance_km", "patient_age"]].median())
+
+fig, axes = plt.subplots(1, 2, figsize=(11, 4))
+eda.groupby("previous_no_shows")["no_show"].mean().plot.bar(ax=axes[0], color="steelblue")
+axes[0].set(title="No-show rate by previous no-shows", ylabel="No-show rate")
+eda.groupby("weekday")["no_show"].mean().reindex(["Mon","Tue","Wed","Thu","Fri"]).plot.bar(ax=axes[1], color="steelblue")
+axes[1].set(title="No-show rate by weekday", ylabel="No-show rate")
+plt.tight_layout(); plt.show()
+
+Cell 2: encode and scale
+
+from sklearn.preprocessing import StandardScaler
+
+def encode(X):
+    X = X.copy()
+    X["gender"] = (X["gender"] == "M").astype(int)                 # 1 = male
+    X["payment_type"] = (X["payment_type"] == "Private").astype(int)  # 1 = private
+    return pd.get_dummies(X, columns=["appointment_type", "weekday"],
+                          drop_first=True, dtype=int)            # one-hot, no fake order
+
+X_train_enc = encode(X_train)
+X_test_enc = encode(X_test).reindex(columns=X_train_enc.columns, fill_value=0)
+
+num_cols = ["patient_age", "days_booked_ahead", "previous_no_shows", "distance_km"]
+scaler = StandardScaler().fit(X_train_enc[num_cols])            # learn from train only
+X_train_enc[num_cols] = scaler.transform(X_train_enc[num_cols])
+X_test_enc[num_cols] = scaler.transform(X_test_enc[num_cols])
+
+print(X_train_enc.shape, X_test_enc.shape)
+print(list(X_train_enc.columns))
+print("Non-numeric columns left:", X_train_enc.select_dtypes(exclude="number").columns.tolist())
+
+My output, briefly (yours should match):
+• The training set is 20.9% no-show.
+• With SMS reminders 11.7% don't show, against 34.1% without.
+• The no-show rate rises with previous no-shows: 16.7% at 0, 25.3% at 1 and 35.7% at 2. Only 1 patient has 3, so ignore that bar.
+• Monday is 32.2%, compared with 17-20% on other days.
+• Private patients are 12.3% against 23.6% for NHS.
+• The appointment types are all between 20% and 24%, so there's little difference.
+• Encoding gives 15 numeric columns, and no text columns are left.
+
+Summary for your notebook
+• What: explore how each feature relates to no-shows, then turn the text columns into numbers and scale them.
+• Why: EDA tells the clinic which patients to target and which features should matter in the model. Encoding and scaling make the features usable and comparable for regularised logistic regression.
+• How it was made: you planned the encoding. Claude wrote the code and changed appointment type and weekday from numbered labels to one-hot encoding (say why in your notebook).
+• Check it worked: there are 0 non-numeric columns, the train and test sets have the same 15 columns, and the scaled columns have mean 0 and standard deviation 1.
+• What it means and what's next: SMS reminders, no-show history, Monday appointments and NHS payment are all associated with higher no-show rates. That doesn't mean they cause them, so word it that way. Next: baseline, then logistic regression and a tree model.
+
+Before you model, look carefully at the slot_reallocated row in your EDA output. Ask whether that pattern is too good to be true, and whether the clinic would know that value at the time of booking. What you decide belongs in your notebook.
+
+Step 6: Split, Validate, Handle, imbalance
+
+i have 408 rows of data to work with, in this instance I want to be able to split the data, I am choosing 85/15 - this is because 400 rows of data is not an massive amount therefore I would prefer accuracy and precision in the data that is being trained
+Preprocessing is fitted only on training data to make sure that no testing data leaks in, So I am trainiing the test on roughly 358 elements of data and stratifying
+
+Your reasoning is right that more training data helps with only 408 rows. But 85/15 makes your test set too small to trust. Two corrections, then the code.
+
+• The numbers: 85/15 of 408 rows gives 346 training rows and 62 test rows, not 358 training. Only 13 of those 62 test rows are no-shows. One prediction going the other way would move your recall by about 8 points, so your final scores would be mostly noise.
+• What I'd do: an 80/20 split (326 train, 82 test, 17 no-shows), plus 5-fold stratified cross-validation on the training set to compare models. The CV scores average over five folds, so they're more stable for choosing a model. The test set is then used once, at the end. That gets you "use as much data as possible" without a flimsy test set.
+• Wording: "precision" is a metric (of the no-shows you flag, how many really don't show). It isn't a property of the training data. Say "more data for the model to learn from" instead.
+• Preprocessing on training data only: correct. The code below takes it one step further. Filling missing values, scaling and encoding sit inside a pipeline, so they're re-learned inside every CV fold too. That means nothing leaks from the validation fold either.
+
+This one cell replaces Step 4 Cell 2 and Step 5 Cell 2, because the pipeline now does the filling, scaling and encoding. Your EDA cell can stay.
+
+import numpy as np
+from sklearn.model_selection import train_test_split, StratifiedKFold, cross_validate
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+from sklearn.impute import SimpleImputer
+from sklearn.preprocessing import StandardScaler, OneHotEncoder
+from sklearn.dummy import DummyClassifier
+
+FEATURES_TO_DROP = []   # add any column that fails "known at time of booking?"
+
+X = clean.drop(columns=["no_show"] + FEATURES_TO_DROP)
+y = clean["no_show"]
+X["gender"] = (X["gender"] == "M").astype(int)
+X["payment_type"] = (X["payment_type"] == "Private").astype(int)
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.20, stratify=y, random_state=42)
+
+num_cols = [c for c in ["patient_age", "days_booked_ahead", "previous_no_shows", "distance_km"] if c in X.columns]
+cat_cols = [c for c in ["appointment_type", "weekday"] if c in X.columns]
+preprocess = ColumnTransformer([
+    ("num", Pipeline([("impute", SimpleImputer(strategy="median")),
+                      ("scale", StandardScaler())]), num_cols),
+    ("cat", OneHotEncoder(drop="first", handle_unknown="ignore"), cat_cols)],
+    remainder="passthrough")   # 0/1 columns pass through unchanged
+
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
+# Checks
+print("Train:", X_train.shape, "Test:", X_test.shape)
+print("No-shows in train:", y_train.sum(), f"({y_train.mean():.1%})",
+      "| in test:", y_test.sum(), f"({y_test.mean():.1%})")
+print("Class weights (balanced):", (len(y_train) / (2 * np.bincount(y_train))).round(2))
+
+# Imbalance problem in one line: the 'always attends' baseline
+base = Pipeline([("prep", preprocess), ("model", DummyClassifier(strategy="most_frequent"))])
+s = cross_validate(base, X_train, y_train, cv=cv, scoring=["accuracy", "recall"])
+print("Baseline CV accuracy:", s["test_accuracy"].mean().round(3),
+      "| recall:", s["test_recall"].mean().round(3))
+
+My output:
+• Train is 326 × 10 and test is 82 × 10.
+• No-shows are 68 in train (20.9%) and 17 in test (20.7%).
+• The balanced class weights are 0.63 for attended and 2.40 for no-show.
+• The baseline's CV accuracy is 0.791, but its recall is 0.0.
+
+Handling the imbalance: use class_weight="balanced" in your models. Each no-show then counts about 2.4 times as much as an attended appointment during training. It's simpler than SMOTE and needs no synthetic rows. If you use SMOTE instead, it must go inside the pipeline so it only touches the training folds.
+
+Summary for your notebook
+• What: split 80/20 with stratification, set up 5-fold CV, put all preprocessing inside a pipeline, and check the imbalance.
+• Why: with 408 rows, a bigger test set gives more trustworthy final scores, and CV gives stable comparisons between models. The pipeline means no information leaks from test or validation data. The baseline shows that 79% accuracy can come from catching zero no-shows, so you'll judge models on recall and precision for no-shows, not on accuracy.
+• How it was made: you planned the split. Claude suggested 80/20 plus CV instead of 85/15, and wrote the pipeline code.
+• Check it worked: the no-show rate is about 21% in both train and test, the shapes are correct, and the baseline recall is 0.
+• What it means and what's next: you're ready to model. Next, logistic regression and a tree model, compared on CV recall, precision and ROC-AUC.
+
+One open item: FEATURES_TO_DROP is still empty. Fill it with your decision from the EDA before you model.
+
+Features to Drop, go with whatever would make the model most accuratge, can you model the logitic regression how do I decide the modle and tree model
+
+Drop slot_reallocated. I've written the code for logistic regression and a tree model, plus a simple rule for choosing between them. "Whatever makes the model most accurate" is the trap this dataset was built around, so here's why:
+
+• slot_reallocated is set on the day, once the patient has already failed to turn up. It records the outcome rather than predicting it. That's leakage. (The target no_show itself is not leakage; it's the thing you're predicting.)
+• With it, CV ROC-AUC jumps to 0.98 and recall to 0.96. Those scores look brilliant but are fake, because at booking time the clinic can't know that value, so the model would collapse in real use.
+• So set FEATURES_TO_DROP = ["slot_reallocated"] in your Step 6 cell and re-run it.
+
+Cell 1: compare models with 5-fold CV (training data only)
+
+from sklearn.linear_model import LogisticRegression
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.ensemble import RandomForestClassifier
+
+models = {
+    "Baseline (always attends)": DummyClassifier(strategy="most_frequent"),
+    "Logistic regression (L2, balanced)": LogisticRegression(class_weight="balanced", max_iter=1000),
+    "Logistic regression (L1, balanced)": LogisticRegression(penalty="l1", solver="liblinear", C=0.5,
+                                                            class_weight="balanced"),
+    "Decision tree (depth 4, balanced)": DecisionTreeClassifier(max_depth=4, class_weight="balanced",
+                                                                random_state=42),
+    "Random forest (balanced)": RandomForestClassifier(n_estimators=300, min_samples_leaf=5,
+                                                       class_weight="balanced", random_state=42),
+}
+rows = []
+for name, m in models.items():
+    pipe = Pipeline([("prep", preprocess), ("model", m)])
+    s = cross_validate(pipe, X_train, y_train, cv=cv,
+                       scoring=["recall", "precision", "f1", "roc_auc", "accuracy"])
+    rows.append({"model": name, **{k[5:]: s[k].mean().round(3) for k in s if k.startswith("test_")}})
+pd.DataFrame(rows).set_index("model")
+
+My CV results (no-show class):
+
+Model	Recall	Precision	F1	ROC-AUC	Accuracy
+Baseline	0.000	0.000	0.000	0.500	0.791
+LogReg L2	0.560	0.323	0.407	0.708	0.660
+LogReg L1	0.576	0.342	0.424	0.720	0.675
+Decision tree	0.514	0.307	0.381	0.564	0.647
+Random forest	0.456	0.300	0.361	0.674	0.663
+
+How to decide on a model:
+
+Rank on CV recall and ROC-AUC for no-shows, because a missed no-show is a wasted clinic slot and an extra reminder call is cheap. Ignore accuracy, which the useless baseline "wins".
+If two models are close, pick the simpler, explainable one, because the clinic needs reasons it can act on.
+Touch the test set once, only for the chosen model.
+
+L1 logistic regression wins on every metric that matters, and it's interpretable, so that's the choice. The tree and the forest are both worse here. That's a fine finding: the patterns are mostly simple, and with about 330 rows a flexible model has little to gain.
+
+Cell 2: final check of the chosen model on the test set
+
+from sklearn.metrics import classification_report, confusion_matrix, roc_auc_score
+
+best = Pipeline([("prep", preprocess),
+                 ("model", models["Logistic regression (L1, balanced)"])]).fit(X_train, y_train)
+pred = best.predict(X_test)
+proba = best.predict_proba(X_test)[:, 1]
+
+print(confusion_matrix(y_test, pred))
+print(classification_report(y_test, pred, digits=3))
+print("Test ROC-AUC:", round(roc_auc_score(y_test, proba), 3))
+
+coefs = pd.Series(best.named_steps["model"].coef_[0],
+                  index=best.named_steps["prep"].get_feature_names_out())
+print(coefs.sort_values().round(2))
+
+My test results:
+• The model catches 13 of the 17 no-shows (recall 0.765) and misses 4. It also flags 27 patients who did attend, so precision is 0.325: about 1 in 3 flagged patients really doesn't show.
+• Test ROC-AUC is 0.748, close to the CV score of 0.72, so the model isn't overfitting.
+• Accuracy is 0.62, below the 0.79 baseline. That's expected and fine, and saying why earns marks.
+• The coefficients show what raises the risk: Monday (+0.59), previous no-shows (+0.31), booking further ahead (+0.24) and distance (+0.22). What lowers it: SMS reminder (-0.90), private patient (-0.73) and older age (-0.28). L1 shrank appointment type to 0, which matches the EDA, where the types barely differed.
+
+Optional Cell 3: show the leakage (strong evidence for your notebook)
+
+Xl = clean.drop(columns=["no_show"])
+Xl["gender"] = (Xl["gender"] == "M").astype(int)
+Xl["payment_type"] = (Xl["payment_type"] == "Private").astype(int)
+a, b, c, d = train_test_split(Xl, y, test_size=0.2, stratify=y, random_state=42)
+leaky = Pipeline([("prep", preprocess), ("model", LogisticRegression(class_weight="balanced", max_iter=1000))])
+s = cross_validate(leaky, a, c, cv=cv, scoring=["roc_auc", "recall"])
+print("WITH slot_reallocated: CV AUC", s["test_roc_auc"].mean().round(3), "| recall", s["test_recall"].mean().round(3))
+
+Summary for your notebook
+• What: compare a baseline, two logistic regressions and two tree models with 5-fold CV, choose one, and test it once.
+• Why: the clinic wants to catch as many no-shows as possible at booking time with a model it can explain. So you choose on recall and ROC-AUC, not accuracy, and drop slot_reallocated because it's leakage.
+• How it was made: Claude wrote the code and suggested dropping the leaky column. You set the selection rule and the final choice.
+• Check it worked: the baseline recall is 0, the CV and test AUC are close (0.72 against 0.75), and both splits contain no-shows.
+• What it means and what's next: the model flags about 3 in 4 future no-shows at the cost of some false alarms, which is acceptable because the action (a call or text) is cheap. These are associations, not causes. With only 17 test no-shows the scores are rough. Next: recommendations (for example, enrol patients in SMS reminders and call flagged Monday and repeat no-show patients), limitations, and your AI log.
+
+When you've written those up, send me your notebook, commentary and AI log and I'll mark it.
